@@ -40,8 +40,12 @@ Allowed exceptions (the only USE flags permitted outside PKGBUILD/variants):
 - the AUFS union filesystem: `aufs` (`kernel-patches` `misc/0001-aufs-*.patch`, `AUFS_FS=m`). Same retention rule as `muqss`;
 - size optimization: `os` (`CC_OPTIMIZE_FOR_SIZE`), the alternative to PKGBUILD's `_cc_harder` (`o3`) in `?? ( o3 os debug )`;
 - Rust support (downstream-only USE): `rust` (`CONFIG_RUST` plus the `DRM_PANIC_SCREEN_QR_CODE` panic screen), on by default to match the CachyOS config; turning it off avoids the Rust kernel toolchain and requires plain `dev-util/pahole` under LTO;
-- existing overlay-specific flags already shipped by this overlay or gentoo-zh (for example `cjk`/`cjk32`).
+- existing overlay-specific flags already shipped by this overlay or gentoo-zh.
 Adding any other exception requires explicit user approval and must be added to this list in the same change.
+
+**gentoo-zh sync:** Maintain `cachyos-sources` here first, then sync it to gentoo-zh. Keep packaging and kernel behavior aligned; only the overlay-specific notices and gentoo-zh’s CJKTTY support differ. Put the shipping overlay’s bug-report URL in `pkg_setup()` (`Szowisz/CachyOS-kernels` here; `gentoo-zh/overlay` there). Direct confirmed upstream kernel bugs to CachyOS.
+
+**gentoo-zh CJKTTY:** Retain `cjk`/`cjk32` through gentoo-zh’s `cjktty.eclass`; follow its `.agents/rules/kernels.md` to select and verify `CJKTTY_PV`. Test both `USE=cjk` and `USE="cjk cjk32"` on the target releases and regenerate the gentoo-zh Manifest before updating the PR.
 
 Mutually exclusive alternatives stay selectable, never applied together: encode conflicts/dependencies in `REQUIRED_USE`, verify per-kernel-version applicability, and fail clearly for unsupported combinations.
 

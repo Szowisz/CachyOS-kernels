@@ -1,0 +1,32 @@
+From: Gentoo CachyOS overlay
+Subject: [PATCH] drop obsolete idle_cpu hunk on Linux 6.18.66
+
+Linux 6.18.66 rewrites idle_cpu() as a one-line wrapper around the new
+idle_rq() helper in kernel/sched/sched.h, so the prjc-lfbmq hunk that
+removed the nr_running check from the old open-coded idle_cpu() body no
+longer applies. Drop the obsolete hunk, matching upstream's own
+7.3/sched/0001-prjc-cachy.patch, which carries no idle_cpu modification
+for kernels that already have this refactor.
+Upstream: kernel-patches@0551280ade71e606d7df08ca56e4af83c0daf9e5/6.18/sched/0001-prjc-cachy-lfbmq.patch
+Apply after cachyos-sources-6.18.65-prjc-lfbmq-rebase.patch to a copy of the pinned
+upstream patch, not the kernel tree.
+
+--- a/prjc-lfbmq.patch
++++ b/prjc-lfbmq.patch
+@@ -10933,16 +10933,6 @@
+  }
+  
+  /**
+-@@ -206,9 +263,6 @@ int idle_cpu(int cpu)
+- 	if (rq->curr != rq->idle)
+- 		return 0;
+- 
+--	if (rq->nr_running)
+--		return 0;
+--
+- 	if (rq->ttwu_pending)
+- 		return 0;
+- 
+ @@ -297,11 +351,16 @@ static void __setscheduler_params(struct task_struct *p,
+  
+  	p->policy = policy;

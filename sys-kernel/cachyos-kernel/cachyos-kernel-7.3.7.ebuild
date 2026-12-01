@@ -239,6 +239,10 @@ src_unpack() {
 
 	# --- Apply CachyOS-specific patches ---
 
+	# Fix unterminated printk string in the cachyos-7.3.7-1 tarball (upstream PR:
+	# https://github.com/CachyOS/linux/pull/22, CachyOS/linux-cachyos#1184).
+	eapply "${FILESDIR}/cachyos-sources-7.3.7-amd-rdseed-newline-fix.patch"
+
 	# Fix AutoFDO/Propeller support for LTO_CLANG_THIN_DIST
 	# The distributed ThinLTO patch by Rong Xu (xur@google.com) did not update
 	# Makefile.autofdo and Makefile.propeller for CONFIG_LTO_CLANG_THIN_DIST.

@@ -227,6 +227,7 @@ src_prepare() {
 			eapply --fuzz=0 -d "${T}" -- "${FILESDIR}/cachyos-sources-6.18.66-prjc-lfbmq-rebase.patch"
 		fi
 		eapply --fuzz=0 -- "${T}/${prjc}.patch"
+		eapply --fuzz=0 -- "${FILESDIR}/cachyos-sources-6.18.66-prjc-idle-rq.patch"
 		eapply --fuzz=0 -- "${FILESDIR}/cachyos-sources-6.18.55-prjc-blk-plug.patch"
 		eapply --fuzz=0 -- "${FILESDIR}/cachyos-sources-prjc-futex-schedule.patch"
 		eapply --fuzz=0 -- "${FILESDIR}/cachyos-sources-6.18.55-prjc-mm-cid.patch"

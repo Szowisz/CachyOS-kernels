@@ -264,7 +264,9 @@ src_unpack() {
 		eapply --fuzz=0 -d "${T}" -- "${FILESDIR}/cachyos-sources-7.3.0-muqss-rebase.patch"
 		eapply --fuzz=0 -- "${T}/scheduler.patch"
 	elif use bmq || use pds; then
-		eapply --fuzz=0 -- "${patches_prefix}-prjc.patch"
+		cp "${patches_prefix}-prjc.patch" "${T}/prjc.patch" || die
+		eapply --fuzz=0 -d "${T}" -- "${FILESDIR}/cachyos-sources-7.3.7-prjc-rebase.patch"
+		eapply --fuzz=0 -- "${T}/prjc.patch"
 	fi
 
 	if use rt || use rt-bore; then
@@ -273,7 +275,9 @@ src_unpack() {
 
 	if use deckify; then
 		eapply "${patches_prefix}-acpi-call.patch"
-		eapply --fuzz=0 -- "${patches_prefix}-handheld.patch"
+		cp "${patches_prefix}-handheld.patch" "${T}/handheld.patch" || die
+		eapply --fuzz=0 -d "${T}" -- "${FILESDIR}/cachyos-sources-7.3.7-handheld-rebase.patch"
+		eapply --fuzz=0 -- "${T}/handheld.patch"
 	fi
 
 	if use aufs; then

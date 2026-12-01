@@ -1,0 +1,44 @@
+# Provide idle_rq()/available_idle_cpu() in the CONFIG_SCHED_ALT world.
+#
+# Linux 6.18.66 (stable) rewrote idle_cpu() in kernel/sched/syscalls.c as a
+# wrapper around the new idle_rq() inline. kernel/sched/sched.h only defines
+# idle_rq in its non-ALT half, so Project C builds fail with:
+#
+#   kernel/sched/syscalls.c:250:16: error: implicit declaration of function 'idle_rq'
+#
+# The 7.3 prjc patch already carries these helpers in its alt_sched.h; mirror
+# them here for the 6.18 prjc patch, which predates the refactor.
+# Upstream reference: kernel-patches 7.3/sched/0001-prjc-cachy.patch alt_sched.h
+
+diff --git a/kernel/sched/alt_sched.h b/kernel/sched/alt_sched.h
+--- a/kernel/sched/alt_sched.h
++++ b/kernel/sched/alt_sched.h
+@@ -265,6 +265,28 @@ DECLARE_PER_CPU_SHARED_ALIGNED(struct rq, runqueues);
+ #define cpu_curr(cpu)		(cpu_rq(cpu)->curr)
+ #define raw_rq()		raw_cpu_ptr(&runqueues)
+ 
++static inline bool idle_rq(struct rq *rq)
++{
++	return rq->curr == rq->idle && !rq->nr_running && !rq->ttwu_pending;
++}
++
++/**
++ * available_idle_cpu - is a given CPU idle for enqueuing work.
++ * @cpu: the CPU in question.
++ *
++ * Return: 1 if the CPU is currently idle. 0 otherwise.
++ */
++static inline bool available_idle_cpu(int cpu)
++{
++	if (!idle_rq(cpu_rq(cpu)))
++		return 0;
++
++	if (vcpu_is_preempted(cpu))
++		return 0;
++
++	return 1;
++}
++
+ #ifdef CONFIG_SYSCTL
+ void register_sched_domain_sysctl(void);
+ void unregister_sched_domain_sysctl(void);

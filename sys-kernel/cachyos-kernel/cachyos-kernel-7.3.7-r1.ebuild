@@ -21,7 +21,7 @@ MY_P="cachyos-$(ver_cut 1-3)-${CACHYOS_PR}"
 GENPATCHES_VER=9
 
 # ZFS commit for kernel-builtin-zfs support
-ZFS_COMMIT="fb48c76e17d3e0092fbba430a9eec1960e1b9961"
+ZFS_COMMIT="ee9e4c47d2e1693b5c74ddceda8b528be3870b73"
 CACHYOS_SERIES="$(ver_cut 1-2)"
 CACHYOS_PATCH_URI="https://github.com/CachyOS/kernel-patches/raw/${CACHYOS_PATCHES_COMMIT}/${CACHYOS_SERIES}"
 CACHYOS_CONFIG_URI="https://github.com/CachyOS/linux-cachyos/raw/${CACHYOS_CONFIGS_COMMIT}"

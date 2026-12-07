@@ -10,8 +10,8 @@ LLVM_OPTIONAL=1
 inherit kernel-build toolchain-funcs llvm-r2 optfeature
 
 # Pin patch and config inputs so Manifest checks cover exact upstream bytes.
-CACHYOS_PATCHES_COMMIT="7e7057cfa334c88b408afd848dee55e10f67895f"
-CACHYOS_CONFIGS_COMMIT="a40c5eaf93b2477a2b252f0d66d0e02f2df8a47b"
+CACHYOS_PATCHES_COMMIT="60397cf2e2c4ea91f97213d9afaa78f9d76c5505"
+CACHYOS_CONFIGS_COMMIT="af447515c8989b02d1544c76bb1cdfdbe09a0946"
 CACHYOS_PR="$(( ${PR#r} + 1 ))"
 
 # CachyOS pre-patched tarball
@@ -65,6 +65,14 @@ SRC_URI="
 		${CACHYOS_PATCH_URI}/misc/0001-rt-i915.patch
 			-> ${CACHYOS_PATCH_PREFIX}-rt-i915.patch
 	)
+	cachyos-hardened? (
+		${CACHYOS_PATCH_URI}/sched/0001-bore-cachy.patch
+			-> ${CACHYOS_PATCH_PREFIX}-bore.patch
+		${CACHYOS_PATCH_URI}/misc/0001-hardened.patch
+			-> ${CACHYOS_PATCH_PREFIX}-hardened.patch
+		${CACHYOS_CONFIG_URI}/linux-cachyos-hardened/config
+			-> ${CACHYOS_CONFIG_PREFIX}-hardened-config
+	)
 	deckify? (
 		${CACHYOS_PATCH_URI}/misc/0001-acpi-call.patch
 			-> ${CACHYOS_PATCH_PREFIX}-acpi-call.patch
@@ -89,7 +97,7 @@ S="${WORKDIR}/${MY_P}"
 LICENSE="GPL-3"
 KEYWORDS="~amd64"
 IUSE="
-	+bore bmq pds muqss rt rt-bore eevdf
+	+bore bmq pds muqss cachyos-hardened rt rt-bore eevdf
 	server deckify aufs kcfi +rust +clang +autofdo +propeller
 	+llvm-lto-thin llvm-lto-full llvm-lto-thin-dist llvm-lto-none
 	kernel-builtin-zfs
@@ -102,9 +110,10 @@ IUSE="
 "
 
 # PRJC-LFBMQ has no 7.3 patch family
-# upstream hardened remains on 7.2.11; no 7.3 patch/config
+# The hardened variant pins LTO_NONE in its upstream config.
 REQUIRED_USE="
-	^^ ( bore bmq pds muqss rt rt-bore eevdf )
+	^^ ( bore bmq pds muqss cachyos-hardened rt rt-bore eevdf )
+	cachyos-hardened? ( !autofdo !propeller llvm-lto-none )
 	propeller? ( clang !llvm-lto-full !llvm-lto-none )
 	clang? ( ${LLVM_REQUIRED_USE} )
 	autofdo? ( || ( llvm-lto-thin llvm-lto-full llvm-lto-thin-dist ) )
@@ -253,7 +262,7 @@ src_unpack() {
 	# --lang_exclude fixes for Rust + LTO + BTF).
 	eapply "${FILESDIR}/cachyos-sources-pahole-cachyos.patch"
 
-	if use bore || use rt-bore; then
+	if use bore || use rt-bore || use cachyos-hardened; then
 		eapply --fuzz=0 -- "${patches_prefix}-bore.patch"
 	elif use muqss; then
 		cp "${DISTDIR}/linux-ck-4ceaa4d07af63d9d495f4cbb570547feb39d1236-muqss.patch" "${T}/scheduler.patch" || die
@@ -269,6 +278,12 @@ src_unpack() {
 		eapply "${patches_prefix}-rt-i915.patch"
 	fi
 
+	if use cachyos-hardened; then
+		cp "${patches_prefix}-hardened.patch" "${T}/hardened.patch" || die
+		eapply --fuzz=0 -d "${T}" -- "${FILESDIR}/cachyos-sources-7.3.8-hardened-rebase.patch"
+		eapply --fuzz=0 -- "${T}/hardened.patch"
+	fi
+
 	if use deckify; then
 		eapply "${patches_prefix}-acpi-call.patch"
 		eapply --fuzz=0 -- "${patches_prefix}-handheld.patch"
@@ -280,6 +295,8 @@ src_unpack() {
 
 	if use deckify; then
 		cp "${configs_prefix}-deckify-config" .config || die
+	elif use cachyos-hardened; then
+		cp "${configs_prefix}-hardened-config" .config || die
 	else
 		cp "${configs_prefix}-config" .config || die
 	fi
@@ -302,7 +319,7 @@ src_unpack() {
 		scripts/config -e CACHY || die
 	fi
 
-	if use bore; then
+	if use bore || use cachyos-hardened; then
 		scripts/config -e SCHED_BORE || die
 	elif use bmq; then
 		scripts/config -e SCHED_ALT -e SCHED_BMQ || die
@@ -372,10 +389,12 @@ src_unpack() {
 			--set-str DRM_PANIC_SCREEN_QR_CODE_URL "https://panic.archlinux.org/panic_report#" \
 			--set-val DRM_PANIC_SCREEN_QR_VERSION 40 || die
 	else
-		# Keep Binder available when the upstream Rust implementation is disabled.
-		scripts/config \
-			-d RUST -d ANDROID_BINDER_IPC_RUST \
-			-e ANDROID_BINDER_IPC -e ANDROID_BINDERFS || die
+		# Upstream hardened ships without Binder; the main config uses the Rust
+		# Binder, so fall back to the C implementation only there.
+		scripts/config -d RUST -d ANDROID_BINDER_IPC_RUST || die
+		if ! use cachyos-hardened; then
+			scripts/config -e ANDROID_BINDER_IPC -e ANDROID_BINDERFS || die
+		fi
 	fi
 
 	## LLVM patch is applied with the other source patches above.

@@ -164,9 +164,14 @@ sudo ebuild sys-kernel/cachyos-kernel/cachyos-kernel-<VERSION>.ebuild clean prep
 
 ### 3. cachyos-kernel-bin
 
-**Bin kernel tracks the latest mainline kernel, the latest LTS kernel, AND hardened coverage** (if upstream provides them). If the latest mainline/LTS bin ebuilds do not include `cachyos-hardened`/hardened packages but the mirror still provides a hardened-capable version, keep the latest mirrored hardened-capable bin ebuild too. Old bin ebuilds that are none of latest mainline, latest LTS, or latest hardened coverage should be removed.
+**Bin kernel tracks the latest mainline kernel, the latest LTS kernel, hardened coverage, and the official Easy Anti-Cheat (`eac`) kernel when that build's version differs.** If mainline/LTS does not include hardened, keep the latest hardened bin ebuild too. `eac` is official-binary only: do not add it to `cachyos-sources` or `cachyos-kernel`. Upstream publishes it as baseline `x86_64`, not `x86_64_v3`, and it can lag mainline. Keep that bin ebuild with `IUSE="+eac"` and `REQUIRED_USE="^^ ( eac )"`. Drop any other old bin ebuild in the same commit, before `ebuild manifest`.
 
-**When updating a bin ebuild, always `mv` the old ebuild to the new version first, then edit it.** Do NOT `cp` and keep the old ebuild around — upstream stops hosting old binaries, so running `ebuild manifest` on the old version will fail because the distfiles are no longer downloadable. Renaming instead of copying avoids this problem.
+**Redistribute the `.pkg.tar.zst` files from `https://github.com/Szowisz/CachyOS-kernels` releases.** CachyOS deletes old mirror files, which breaks `SRC_URI`. The source tarball stays on `CachyOS/linux` releases. The release tag is `cachyos-kernel-bin-${PV}` when `PR=r0`, otherwise `cachyos-kernel-bin-${PV}-${PR}`.
+
+On each bin update, after the ebuild's `SRC_URI` is known:
+1. From the CachyOS mirror, download only the kernel and headers packages that `SRC_URI` names. Skip nvidia, zfs, r8125, and dbg.
+2. `gh release create <tag>` and upload those files. Never delete or replace an existing release. Updates only add a release.
+3. `ebuild manifest` after the upload. It fetches from the release.
 
 For each new version, the bin packages may have DIFFERENT scheduler variant availability on CachyOS mirrors. Always check:
 ```bash
@@ -199,6 +204,7 @@ Typical IUSE per version:
 | Mainline (7.x) | cachyos/default (lto or gcc), bore, bmq, eevdf, rt-bore, server, deckify, cachyos-hardened as mirror provides; scheduler variants usually have lto/non-lto | `+cachyos bore bmq eevdf rt-bore server deckify cachyos-hardened +lto gcc debug` | `^^ ( cachyos bore bmq eevdf rt-bore server deckify cachyos-hardened ) ?? ( lto gcc ) cachyos? ( || ( lto gcc ) ) gcc? ( cachyos )` |
 | 6.19.x (hardened-only) | hardened + hardened-lto | `hardened lto debug` | `hardened` |
 | 6.18.x (LTS) | lts (single package, no lto) | `lts debug` | `lts` |
+| EAC, when its version differs | `linux-cachyos-eac` baseline `x86_64` only | `+eac debug` | `^^ ( eac )` |
 
 **Variant → package name mapping reference:** see `sys-kernel/cachyos-kernel-bin/AGENT.md`.
 
@@ -208,6 +214,7 @@ Typical IUSE per version:
 3. Ensure REQUIRED_USE `^^ ( ... )` includes all variant options
 4. Update `_cachyos_pkg_variant()` and verify `_cachyos_variant_suffix()`, `_cachyos_bin_distfile()`, `_cachyos_headers_distfile()` outputs
 5. Compare against the previous ebuild: confirm no missing variants, and remove variants not on the mirror
+6. Upload the `SRC_URI` kernel and headers packages to a new `Szowisz/CachyOS-kernels` release, then manifest. Do not delete old releases
 
 ### 4. virtual/dist-kernel
 
@@ -480,7 +487,7 @@ PORTAGE_TMPDIR="$PWD/.ci/portage-tmp" ebuild ... clean prepare
 2. **Genpatches version from the script may be wrong** for LTS — always verify against gentoo-sources
 3. **Shared patch directories** (`files/6.19.0/`, `files/6.18.10/`) are version-independent — don't delete during cleanup
 4. **cachyos-kernel/files is a symlink** to cachyos-sources/files — changes to one affect both
-5. **cachyos-kernel-bin keeps latest mainline + latest LTS + latest hardened coverage when separate** — remove old bin ebuilds that are none of those. Every upstream bin variant must be covered by the ebuild's USE flags; if the mirror lacks an lto variant, omit the `lto` USE
+5. **cachyos-kernel-bin keeps latest mainline + latest LTS + separate hardened or `eac` coverage** — remove other old bin ebuilds. Every upstream bin variant on that version must be a USE flag; if the mirror lacks an lto variant, omit `lto`. Fetch `.pkg.tar.zst` from this repo's GitHub releases, and do not delete those releases
 6. **Manifest must be regenerated** after adding/removing any ebuild
 7. **`ebuild ... manifest` may need sudo** for binpkgs directory access
 

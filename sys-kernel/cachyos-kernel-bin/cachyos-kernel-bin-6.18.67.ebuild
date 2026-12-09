@@ -5,22 +5,23 @@ EAPI=8
 
 KERNEL_IUSE_GENERIC_UKI=1
 
-inherit flag-o-matic kernel-install toolchain-funcs
+inherit kernel-install toolchain-funcs
 
-# Hardened-only coverage: upstream hardened stays on 7.2.11 while mainline
-# moved to 7.3, so this ebuild keeps the latest mirrored hardened binaries.
-# The 7.2.11 source release is pkgrel 1 and the binary pkgrel follows the
-# Gentoo revision (7.2.11-r2 -> pkgrel 3).
-CACHYOS_SOURCE_PR="1"
+# Source pkgrel is independent of the mirror's binary pkgrel.
 CACHYOS_BIN_PR="$(( ${PR#r} + 1 ))"
 
-MY_P="cachyos-${PV}-${CACHYOS_SOURCE_PR}"
+# CachyOS pre-patched source tarball (needed for modules_prepare)
+CACHYOS_SOURCE_PR="1"
+MY_P="cachyos-$(ver_cut 1-3)-${CACHYOS_SOURCE_PR}"
+
+# Binary package version string: {pkgver}-{pkgrel}
 BINPKG_VER="${PV}-${CACHYOS_BIN_PR}"
 
-# Mirror base URLs
-MIRROR_V3="https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3"
+# r0 has no suffix. -rN keeps -rN. Add a release; never delete an old one.
+BIN_RELEASE="cachyos-kernel-bin-${PV}$( [[ ${PR} == r0 ]] || echo -${PR} )"
+BINHOST="https://github.com/Szowisz/CachyOS-kernels/releases/download/${BIN_RELEASE}"
 
-DESCRIPTION="Pre-built CachyOS Linux kernel (hardened, LTO, BBR3 and more)"
+DESCRIPTION="Pre-built CachyOS Linux LTS kernel"
 HOMEPAGE="
 	https://github.com/CachyOS/linux-cachyos
 	https://github.com/Szowisz/CachyOS-kernels
@@ -31,18 +32,12 @@ SRC_URI="
 	https://github.com/CachyOS/linux/releases/download/${MY_P}/${MY_P}.tar.gz
 "
 
-# Binary packages per variant (x86_64_v3 only for this version)
-# 7.2.11 hardened only: hardened + hardened-lto at pkgrel 3
+# The upstream mirror provides only linux-cachyos-lts, without an LTO variant.
+# The packages themselves are fetched from our GitHub release.
 SRC_URI+="
-	hardened? (
-		lto? (
-			${MIRROR_V3}/linux-cachyos-hardened-lto-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-hardened-lto-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
-		)
-		!lto? (
-			${MIRROR_V3}/linux-cachyos-hardened-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-hardened-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
-		)
+	lts? (
+		${BINHOST}/linux-cachyos-lts-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
+		${BINHOST}/linux-cachyos-lts-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
 	)
 "
 
@@ -50,10 +45,8 @@ S="${WORKDIR}"
 
 LICENSE="GPL-2"
 KEYWORDS="~amd64"
-IUSE="+hardened lto debug"
-REQUIRED_USE="
-	^^ ( hardened )
-"
+IUSE="+lts debug"
+REQUIRED_USE="^^ ( lts )"
 
 RDEPEND="
 	!sys-kernel/cachyos-kernel:${SLOT}
@@ -64,11 +57,6 @@ BDEPEND="
 	dev-util/pahole
 	virtual/libelf
 	app-alternatives/yacc
-	lto? (
-		llvm-core/llvm
-		llvm-core/clang
-		llvm-core/lld
-	)
 "
 PDEPEND="
 	>=virtual/dist-kernel-${PV}
@@ -76,56 +64,34 @@ PDEPEND="
 
 QA_PREBUILT='*'
 
-# Compute the CachyOS variant suffix (matches localversion.20-pkgname in PKGBUILD)
 _cachyos_variant_suffix() {
-	use lto && echo "cachyos-hardened-lto" || echo "cachyos-hardened"
+	echo "cachyos-lts"
 }
 
-_cachyos_pkgrel() {
-	echo "${CACHYOS_BIN_PR}"
-}
-
-_cachyos_source_pkg() {
-	echo "${MY_P}"
-}
-
-_cachyos_binpkg_ver() {
-	echo "${BINPKG_VER}"
-}
-
-# Compute distfile name for the binary kernel package
 _cachyos_bin_distfile() {
-	local stem="linux-cachyos-hardened"
-	use lto && stem+="-lto"
-	echo "${stem}-$(_cachyos_binpkg_ver)-x86_64_v3.pkg.tar.zst"
+	echo "linux-cachyos-lts-${BINPKG_VER}-x86_64_v3.pkg.tar.zst"
 }
 
-# Compute distfile name for the binary headers package
 _cachyos_headers_distfile() {
-	local stem="linux-cachyos-hardened"
-	use lto && stem+="-lto"
-	echo "${stem}-headers-$(_cachyos_binpkg_ver)-x86_64_v3.pkg.tar.zst"
+	echo "linux-cachyos-lts-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst"
 }
 
-# Set KV_FULL and KV_LOCALVERSION based on USE flags
 _cachyos_setup_kv() {
 	local suffix=$(_cachyos_variant_suffix)
-	KV_LOCALVERSION="-$(_cachyos_pkgrel)-${suffix}"
+	KV_LOCALVERSION="-${CACHYOS_BIN_PR}-${suffix}"
 	KV_FULL="${PV}${KV_LOCALVERSION}"
 }
+
 pkg_setup() {
 	_cachyos_setup_kv
 }
 
 src_unpack() {
-	# Unpack the CachyOS kernel source tarball (for modules_prepare)
-	unpack "$(_cachyos_source_pkg).tar.gz"
+	unpack "${MY_P}.tar.gz"
 
-	# Unpack the binary kernel package (pacman .pkg.tar.zst format)
 	mkdir -p "${WORKDIR}/binpkg" || die
 	tar -C "${WORKDIR}/binpkg" -xf "${DISTDIR}/$(_cachyos_bin_distfile)" || die
 
-	# Unpack the binary headers package
 	mkdir -p "${WORKDIR}/headerspkg" || die
 	tar -C "${WORKDIR}/headerspkg" -xf "${DISTDIR}/$(_cachyos_headers_distfile)" || die
 }
@@ -133,11 +99,9 @@ src_unpack() {
 src_prepare() {
 	_cachyos_setup_kv
 
-	cd "${WORKDIR}/$(_cachyos_source_pkg)" || die
+	cd "${WORKDIR}/${MY_P}" || die
 
-	# Set localversion files to match the CachyOS binary exactly
-	# These determine the kernel release string (uname -r)
-	echo "-$(_cachyos_pkgrel)" > localversion.10-pkgrel || die
+	echo "-${CACHYOS_BIN_PR}" > localversion.10-pkgrel || die
 	echo "-$(_cachyos_variant_suffix)" > localversion.20-pkgname || die
 
 	default
@@ -146,19 +110,15 @@ src_prepare() {
 src_configure() {
 	_cachyos_setup_kv
 
-	# Determine the headers build directory from the binary package
 	local headers_build="${WORKDIR}/headerspkg/usr/lib/modules/${KV_FULL}/build"
 	# Headers must match the binary exactly; never fall back to another release.
 	[[ -d ${headers_build} ]] ||
 		die "Cannot find exact-match headers build directory: ${headers_build}"
 
-	# Mirrored lto variants are built with Clang; all others with GCC.
-	local cc_config=CONFIG_CC_IS_GCC
-	use lto && cc_config=CONFIG_CC_IS_CLANG
-	grep -qx "${cc_config}=y" "${headers_build}/.config" ||
-		die "Mirrored headers lack ${cc_config}=y; update the USE=lto toolchain mapping"
+	# Generated build files must use the compiler that built the mirrored kernel.
+	grep -qx 'CONFIG_CC_IS_GCC=y' "${headers_build}/.config" ||
+		die "Mirrored LTS headers were not built with GCC; update the toolchain"
 
-	# Set up toolchain for modules_prepare
 	local HOSTLD="$(tc-getBUILD_LD)"
 	if type -P "${HOSTLD}.bfd" &>/dev/null; then
 		HOSTLD+=.bfd
@@ -168,8 +128,6 @@ src_configure() {
 		LD+=.bfd
 	fi
 
-	# LLVM=1 links host tools with lld, which cannot read GCC LTO objects.
-	use lto && filter-lto
 	tc-export_build_env
 	local makeargs=(
 		V=1
@@ -184,42 +142,24 @@ src_configure() {
 		O="${WORKDIR}/modprep"
 	)
 
-	# For LTO kernels, use Clang toolchain
-	if use lto; then
-		makeargs+=(
-			LLVM=1
-			LLVM_IAS=1
-			CC=clang
-			LD=ld.lld
-			AR=llvm-ar
-			NM=llvm-nm
-			OBJCOPY=llvm-objcopy
-			OBJDUMP=llvm-objdump
-			READELF=llvm-readelf
-			STRIP=llvm-strip
-		)
-	else
-		makeargs+=(
-			CROSS_COMPILE=${CHOST}-
-			AS="$(tc-getAS)"
-			CC="$(tc-getCC)"
-			LD="${LD}"
-			AR="$(tc-getAR)"
-			NM="$(tc-getNM)"
-			STRIP="$(tc-getSTRIP)"
-			OBJCOPY="$(tc-getOBJCOPY)"
-			OBJDUMP="$(tc-getOBJDUMP)"
-			READELF="$(tc-getREADELF)"
-		)
-	fi
+	# The mirrored LTS kernel is built with GCC and BFD without LTO.
+	makeargs+=(
+		CROSS_COMPILE=${CHOST}-
+		AS="$(tc-getAS)"
+		CC="$(tc-getCC)"
+		LD="${LD}"
+		AR="$(tc-getAR)"
+		NM="$(tc-getNM)"
+		STRIP="$(tc-getSTRIP)"
+		OBJCOPY="$(tc-getOBJCOPY)"
+		OBJDUMP="$(tc-getOBJDUMP)"
+		READELF="$(tc-getREADELF)"
+	)
 
-	# Copy .config from the binary headers package
 	mkdir "${WORKDIR}/modprep" || die
 	cp "${headers_build}/.config" "${WORKDIR}/modprep/" || die
 
-	# Run modules_prepare on the source tree to compile build tools
-	# for the local system (needed for out-of-tree module building)
-	emake -C "${WORKDIR}/$(_cachyos_source_pkg)" "${makeargs[@]}" modules_prepare
+	emake -C "${WORKDIR}/${MY_P}" "${makeargs[@]}" modules_prepare
 }
 
 src_test() {
@@ -241,47 +181,35 @@ src_install() {
 	local binpkg_modules="${WORKDIR}/binpkg/usr/lib/modules/${KV_FULL}"
 	local headers_build="${WORKDIR}/headerspkg/usr/lib/modules/${KV_FULL}/build"
 
-	# --- Install kernel modules from binary package ---
 	dodir "/lib/modules/${KV_FULL}"
-	# Copy module tree (kernel/, modules.order, modules.builtin, etc.)
 	local f
 	for f in "${binpkg_modules}"/*; do
 		local fname="${f##*/}"
-		# Skip build/source symlinks from pacman package
 		[[ "${fname}" == "build" || "${fname}" == "source" ]] && continue
-		# Skip vmlinuz (installed separately to source tree)
 		[[ "${fname}" == "vmlinuz" ]] && continue
-		# Skip pkgbase (pacman-specific)
 		[[ "${fname}" == "pkgbase" ]] && continue
 		cp -a "${f}" "${ED}/lib/modules/${KV_FULL}/" || die
 	done
 
-	# Create build/source symlinks (kernel-install_pkg_preinst will fix them)
 	dosym "../../../src/linux-${KV_FULL}" "/lib/modules/${KV_FULL}/build"
 	dosym "../../../src/linux-${KV_FULL}" "/lib/modules/${KV_FULL}/source"
 
-	# --- Install kernel source tree ---
 	dodir "${rel_kernel_dir}"
 
 	# Install exact-match headers before overlaying locally prepared build tools.
 	cp -p -R "${headers_build}/." "${ED}${rel_kernel_dir}/" || die
 
-	# Install kernel image at the standard dist-kernel location
 	insinto "${rel_kernel_dir}/arch/x86/boot"
 	newins "${binpkg_modules}/vmlinuz" bzImage
 
-	# Install System.map and .config from headers package
 	insinto "${rel_kernel_dir}"
 	doins "${headers_build}/System.map"
 	doins "${headers_build}/.config"
 
-	# Install vmlinux from headers (for debugging)
 	if [[ -f "${headers_build}/vmlinux" ]]; then
 		doins "${headers_build}/vmlinux"
 	fi
 
-	# --- Install modprep (prepared build tools for out-of-tree modules) ---
-	# Strip build artifacts from modprep, then overlay onto source tree
 	find "${WORKDIR}/modprep" -type f '(' \
 			-name Makefile -o \
 			-name '*.[ao]' -o \
@@ -293,13 +221,10 @@ src_install() {
 	rm -f "${WORKDIR}/modprep/source" 2>/dev/null
 	cp -p -R "${WORKDIR}/modprep/." "${ED}${rel_kernel_dir}/" || die
 
-	# --- Set dist-kernel identification ---
 	echo "${CATEGORY}/${PF}:${SLOT}" > "${ED}${rel_kernel_dir}/dist-kernel" || die
 
-	# Update timestamps on all modules
 	find "${ED}/lib" -name '*.ko' -o -name '*.ko.zst' -exec touch {} + 2>/dev/null || true
 
-	# Modules were already stripped by CachyOS
 	dostrip -x /lib/modules
 	# Upstream modules are already compressed; an empty compressor run reads stdin.
 	if [[ -n $(find "${ED}/lib/modules/${KV_FULL}" -name '*.ko' -print -quit) ]]; then
@@ -322,7 +247,7 @@ pkg_postinst() {
 	kernel-install_pkg_postinst
 
 	ewarn ""
-	ewarn "${PN} is a pre-built CachyOS kernel from CachyOS mirrors."
+	ewarn "${PN} is a pre-built CachyOS kernel redistributed from our GitHub release."
 	ewarn "${PN} is *not* supported by the Gentoo Kernel Project in any way."
 	ewarn "Report ebuild and kernel problems to https://github.com/Szowisz/CachyOS-kernels."
 	ewarn "Report kernel problems to the CachyOS project, if you sure it's due to upstream."

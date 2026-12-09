@@ -16,7 +16,7 @@ installs them in Gentoo's dist-kernel layout. It inherits `kernel-install.eclass
 |---------|------|--------------|
 | `cachyos-sources` | Installs kernel sources (no build) | Shares version numbering, CachyOS release tags |
 | `cachyos-kernel` | Builds kernel from source | Same CachyOS source tarball, offers more USE flags |
-| `cachyos-kernel-bin` | Installs pre-built kernel (this) | Downloads from CachyOS mirrors, needs mirror version alignment |
+| `cachyos-kernel-bin` | Installs pre-built kernel (this) | Fetches `.pkg.tar.zst` from Szowisz/CachyOS-kernels releases |
 | `gentoo-kernel-bin` | Reference implementation | Architectural model for how -bin ebuilds work |
 
 ### Architecture
@@ -26,9 +26,10 @@ Downloads:
 1. CachyOS pre-patched source tarball       (for modules_prepare only)
    -> https://github.com/CachyOS/linux/releases/download/cachyos-{VER}-{PR}/...
 2. CachyOS prebuilt kernel .pkg.tar.zst     (vmlinuz + modules)
-   -> https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3/linux-cachyos[-variant][-lto]-{VER}-{PR}-x86_64_v3.pkg.tar.zst
+   -> https://github.com/Szowisz/CachyOS-kernels/releases/download/cachyos-kernel-bin-{PV}[-rN]/linux-cachyos[-variant][-lto]-{VER}-{PR}-x86_64_v3.pkg.tar.zst
 3. CachyOS prebuilt headers .pkg.tar.zst    (.config, System.map, build scripts)
-   -> same mirror, with -headers- in the name
+   -> same release, with -headers- in the name
+EAC uses the same release pattern but the filename arch is x86_64, not x86_64_v3.
 
 Install flow:
 src_unpack    -> extract source tarball + binary packages
@@ -45,8 +46,9 @@ pkg_postinst  -> kernel-install runs depmod, generates initramfs, updates bootlo
 
 The CachyOS mirrors may have DIFFERENT versions per architecture repo.
 Always verify before creating an ebuild. Retain the latest mainline bin,
-the latest LTS bin, and the latest mirrored hardened-capable bin when hardened
-coverage is not included in the latest mainline/LTS ebuilds.
+the latest LTS bin, separate hardened coverage, and separate `eac` coverage
+when those builds are not in the latest mainline/LTS ebuild. `eac` is the
+official Easy Anti-Cheat binary only; do not package it from source.
 
 ```bash
 # Check x86_64_v3 (primary repo, usually most up-to-date)
@@ -104,13 +106,10 @@ grep 'PATCHSET=' /var/db/repos/gentoo/sys-kernel/gentoo-kernel-bin/gentoo-kernel
 
 ### Step 5: Create the new ebuild
 
-```bash
-# Move from the old mainline bin ebuild so stale distfiles are not kept.
-# Keep the latest LTS bin ebuild separately when upstream still mirrors it.
-# Keep/restore the latest hardened-capable bin ebuild separately when needed.
-git mv sys-kernel/cachyos-kernel-bin/cachyos-kernel-bin-<OLD_MAINLINE>.ebuild \
-  sys-kernel/cachyos-kernel-bin/cachyos-kernel-bin-<NEW_VERSION>.ebuild
-```
+Copy the previous ebuild, then delete dropped bin ebuilds before manifest.
+Keep latest LTS, and keep separate hardened or `eac` ebuilds when their
+version differs. Do not leave an ebuild whose `SRC_URI` still points at the
+CachyOS mirror.
 
 **Variables to review (most are auto-computed from PV/PR, no change needed):**
 
@@ -119,7 +118,7 @@ git mv sys-kernel/cachyos-kernel-bin/cachyos-kernel-bin-<OLD_MAINLINE>.ebuild \
 | `CACHYOS_PR` | Yes (from PR) | Never - auto from revision |
 | `MY_P` | Yes (from PV+PR) | Never |
 | `BINPKG_VER` | Yes (from PV+PR) | Never |
-| `MIRROR_V3` | No | Only if mirror URL changes |
+| `BINHOST` | Yes (from PV/PR) | Never. Tag is `cachyos-kernel-bin-${PV}` or `...-${PV}-${PR}` |
 | `IUSE` schedulers | No | Add/remove based on mirror availability (Step 3) |
 | `REQUIRED_USE` | No | Must match IUSE scheduler flags |
 | `SRC_URI` blocks | No | Add/remove blocks for available variants |
@@ -135,16 +134,20 @@ When adding/removing scheduler variants, update these sections in sync:
 5. **`_cachyos_variant_suffix()`** — verify generated kernel release suffix
 6. **`_cachyos_bin_distfile()` / `_cachyos_headers_distfile()`** — verify generated distfile names
 
-### Step 7: Generate Manifest
+### Step 7: Publish the release, then generate Manifest
+
+Download the kernel and headers files named by `SRC_URI` from the CachyOS
+mirror (skip nvidia, zfs, r8125, and dbg). Upload them to a new release.
+Never delete an old release.
 
 ```bash
+gh release create cachyos-kernel-bin-<PV>[-rN] --repo Szowisz/CachyOS-kernels \
+  --title "cachyos-kernel-bin <PV>[-rN]" --notes "Unmodified CachyOS binary packages." \
+  path/to/*.pkg.tar.zst
 ebuild sys-kernel/cachyos-kernel-bin/cachyos-kernel-bin-<VERSION>.ebuild manifest
-# Or with sudo:
-sudo ebuild sys-kernel/cachyos-kernel-bin/cachyos-kernel-bin-<VERSION>.ebuild manifest
 ```
 
-**Note:** This downloads ALL distfiles for ALL USE flag combinations.
-Total download can be >2GB. Ensure good connectivity.
+**Note:** Manifest fetches every `SRC_URI` file. Total size can be >2GB.
 
 ### Step 8: Test (see Testing section below)
 
@@ -162,14 +165,16 @@ Total download can be >2GB. Ensure good connectivity.
 | `bmq !lto` | `linux-cachyos-bmq` | `{PV}-{PR}-cachyos-bmq` |
 | `eevdf lto` | `linux-cachyos-eevdf-lto` | `{PV}-{PR}-cachyos-eevdf-lto` |
 | `eevdf !lto` | `linux-cachyos-eevdf` | `{PV}-{PR}-cachyos-eevdf` |
-| `cachyos-hardened lto` | `linux-cachyos-hardened-lto` | `{PV}-{PR}-cachyos-hardened-lto` |
-| `cachyos-hardened !lto` | `linux-cachyos-hardened` | `{PV}-{PR}-cachyos-hardened` |
+| `hardened lto` | `linux-cachyos-hardened-lto` | `{PV}-{PR}-cachyos-hardened-lto` |
+| `hardened !lto` | `linux-cachyos-hardened` | `{PV}-{PR}-cachyos-hardened` |
 | `rt-bore lto` | `linux-cachyos-rt-bore-lto` | `{PV}-{PR}-cachyos-rt-bore-lto` |
 | `rt-bore !lto` | `linux-cachyos-rt-bore` | `{PV}-{PR}-cachyos-rt-bore` |
+| `deckify lto` | `linux-cachyos-deckify-lto` | `{PV}-{PR}-cachyos-deckify-lto` |
 | `deckify !lto` | `linux-cachyos-deckify` | `{PV}-{PR}-cachyos-deckify` |
 | `server lto` | `linux-cachyos-server-lto` | `{PV}-{PR}-cachyos-server-lto` |
 | `server !lto` | `linux-cachyos-server` | `{PV}-{PR}-cachyos-server` |
 | `lts` | `linux-cachyos-lts` | `{PV}-{PR}-cachyos-lts` |
+| `eac` | `linux-cachyos-eac` (`x86_64`, not v3) | `{PV}-{PR}-cachyos-eac` |
 
 ### Kernel release string derivation
 

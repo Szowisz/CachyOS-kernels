@@ -5,22 +5,24 @@ EAPI=8
 
 KERNEL_IUSE_GENERIC_UKI=1
 
-inherit kernel-install toolchain-funcs
+inherit flag-o-matic kernel-install toolchain-funcs
 
-# Source pkgrel is independent of the mirror's binary pkgrel.
+# Source pkgrel is independent of the binary pkgrel. Upstream published
+# cachyos-7.3.7-2 sources and a pkgrel 3 x86_64 (not v3) EAC binary.
 CACHYOS_BIN_PR="$(( ${PR#r} + 1 ))"
 
 # CachyOS pre-patched source tarball (needed for modules_prepare)
-CACHYOS_SOURCE_PR="1"
+CACHYOS_SOURCE_PR="2"
 MY_P="cachyos-$(ver_cut 1-3)-${CACHYOS_SOURCE_PR}"
 
 # Binary package version string: {pkgver}-{pkgrel}
 BINPKG_VER="${PV}-${CACHYOS_BIN_PR}"
 
-# Mirror base URLs
-MIRROR_V3="https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3"
+# r0 has no suffix. -rN keeps -rN. Add a release; never delete an old one.
+BIN_RELEASE="cachyos-kernel-bin-${PV}$( [[ ${PR} == r0 ]] || echo -${PR} )"
+BINHOST="https://github.com/Szowisz/CachyOS-kernels/releases/download/${BIN_RELEASE}"
 
-DESCRIPTION="Pre-built CachyOS Linux LTS kernel"
+DESCRIPTION="Pre-built CachyOS kernel for Easy Anti-Cheat"
 HOMEPAGE="
 	https://github.com/CachyOS/linux-cachyos
 	https://github.com/Szowisz/CachyOS-kernels
@@ -31,12 +33,12 @@ SRC_URI="
 	https://github.com/CachyOS/linux/releases/download/${MY_P}/${MY_P}.tar.gz
 "
 
-# Binary packages per variant (x86_64_v3 only for this version)
-# The mirror provides only linux-cachyos-lts, without an LTO variant.
+# Official EAC build is baseline x86_64, pkgrel 3, built with Clang.
+# Fetched from our GitHub release, not the CachyOS mirror.
 SRC_URI+="
-	lts? (
-		${MIRROR_V3}/linux-cachyos-lts-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
-		${MIRROR_V3}/linux-cachyos-lts-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst
+	eac? (
+		${BINHOST}/linux-cachyos-eac-${BINPKG_VER}-x86_64.pkg.tar.zst
+		${BINHOST}/linux-cachyos-eac-headers-${BINPKG_VER}-x86_64.pkg.tar.zst
 	)
 "
 
@@ -44,8 +46,8 @@ S="${WORKDIR}"
 
 LICENSE="GPL-2"
 KEYWORDS="~amd64"
-IUSE="+lts debug"
-REQUIRED_USE="^^ ( lts )"
+IUSE="+eac debug"
+REQUIRED_USE="^^ ( eac )"
 
 RDEPEND="
 	!sys-kernel/cachyos-kernel:${SLOT}
@@ -56,6 +58,9 @@ BDEPEND="
 	dev-util/pahole
 	virtual/libelf
 	app-alternatives/yacc
+	llvm-core/llvm
+	llvm-core/clang
+	llvm-core/lld
 "
 PDEPEND="
 	>=virtual/dist-kernel-${PV}
@@ -64,15 +69,15 @@ PDEPEND="
 QA_PREBUILT='*'
 
 _cachyos_variant_suffix() {
-	echo "cachyos-lts"
+	echo "cachyos-eac"
 }
 
 _cachyos_bin_distfile() {
-	echo "linux-cachyos-lts-${BINPKG_VER}-x86_64_v3.pkg.tar.zst"
+	echo "linux-cachyos-eac-${BINPKG_VER}-x86_64.pkg.tar.zst"
 }
 
 _cachyos_headers_distfile() {
-	echo "linux-cachyos-lts-headers-${BINPKG_VER}-x86_64_v3.pkg.tar.zst"
+	echo "linux-cachyos-eac-headers-${BINPKG_VER}-x86_64.pkg.tar.zst"
 }
 
 _cachyos_setup_kv() {
@@ -114,19 +119,17 @@ src_configure() {
 	[[ -d ${headers_build} ]] ||
 		die "Cannot find exact-match headers build directory: ${headers_build}"
 
-	# Generated build files must use the compiler that built the mirrored kernel.
-	grep -qx 'CONFIG_CC_IS_GCC=y' "${headers_build}/.config" ||
-		die "Mirrored LTS headers were not built with GCC; update the toolchain"
+	# This official build is Clang even though the package name has no -lto.
+	grep -qx 'CONFIG_CC_IS_CLANG=y' "${headers_build}/.config" ||
+		die "EAC headers were not built with Clang; update the toolchain"
 
 	local HOSTLD="$(tc-getBUILD_LD)"
 	if type -P "${HOSTLD}.bfd" &>/dev/null; then
 		HOSTLD+=.bfd
 	fi
-	local LD="$(tc-getLD)"
-	if type -P "${LD}.bfd" &>/dev/null; then
-		LD+=.bfd
-	fi
 
+	# LLVM=1 links host tools with lld, which cannot read GCC LTO objects.
+	filter-lto
 	tc-export_build_env
 	local makeargs=(
 		V=1
@@ -139,20 +142,16 @@ src_configure() {
 		HOSTLDFLAGS="${BUILD_LDFLAGS}"
 		ARCH="$(tc-arch-kernel)"
 		O="${WORKDIR}/modprep"
-	)
-
-	# The mirrored LTS kernel is built with GCC and BFD without LTO.
-	makeargs+=(
-		CROSS_COMPILE=${CHOST}-
-		AS="$(tc-getAS)"
-		CC="$(tc-getCC)"
-		LD="${LD}"
-		AR="$(tc-getAR)"
-		NM="$(tc-getNM)"
-		STRIP="$(tc-getSTRIP)"
-		OBJCOPY="$(tc-getOBJCOPY)"
-		OBJDUMP="$(tc-getOBJDUMP)"
-		READELF="$(tc-getREADELF)"
+		LLVM=1
+		LLVM_IAS=1
+		CC=clang
+		LD=ld.lld
+		AR=llvm-ar
+		NM=llvm-nm
+		OBJCOPY=llvm-objcopy
+		OBJDUMP=llvm-objdump
+		READELF=llvm-readelf
+		STRIP=llvm-strip
 	)
 
 	mkdir "${WORKDIR}/modprep" || die
@@ -246,14 +245,14 @@ pkg_postinst() {
 	kernel-install_pkg_postinst
 
 	ewarn ""
-	ewarn "${PN} is a pre-built CachyOS kernel from CachyOS mirrors."
+	ewarn "${PN} is a pre-built CachyOS kernel redistributed from our GitHub release."
 	ewarn "${PN} is *not* supported by the Gentoo Kernel Project in any way."
 	ewarn "Report ebuild and kernel problems to https://github.com/Szowisz/CachyOS-kernels."
 	ewarn "Report kernel problems to the CachyOS project, if you sure it's due to upstream."
 	ewarn "Do *not* open bugs in Gentoo's bugzilla. Thank you."
 	ewarn ""
-	ewarn "This kernel is built for x86-64-v3 (requires AVX2)."
-	ewarn "If your CPU does not support x86-64-v3, use sys-kernel/cachyos-kernel instead."
+	ewarn "USE=eac is the official Easy Anti-Cheat build (baseline x86-64, not v3)."
+	ewarn "CachyOS does not ship this variant as an x86-64-v3 package."
 	ewarn ""
 }
 

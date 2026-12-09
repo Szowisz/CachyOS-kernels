@@ -7,19 +7,20 @@ KERNEL_IUSE_GENERIC_UKI=1
 
 inherit flag-o-matic kernel-install toolchain-funcs
 
-# Mirror state for 7.3.6: the default linux-cachyos package (and its
-# headers) is published only at pkgrel 3; every other variant, including
-# linux-cachyos-gcc, remains at pkgrel 1.
-CACHYOS_SOURCE_PR="3"
-CACHYOS_BIN_PR_DEFAULT="3"
+# 7.3.8: the default package and every variant are pkgrel 1.
+# The .pkg.tar.zst files are copied onto our GitHub release. SRC_URI must
+# not use the CachyOS mirror; upstream deletes old binaries.
+CACHYOS_SOURCE_PR="1"
+CACHYOS_BIN_PR_DEFAULT="1"
 CACHYOS_BIN_PR_VARIANT="1"
 
 MY_P="cachyos-${PV}-${CACHYOS_SOURCE_PR}"
 BINPKG_VER_DEFAULT="${PV}-${CACHYOS_BIN_PR_DEFAULT}"
 BINPKG_VER_VARIANT="${PV}-${CACHYOS_BIN_PR_VARIANT}"
 
-# Mirror base URLs
-MIRROR_V3="https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3"
+# r0 has no suffix. -rN keeps -rN. Add a release; never delete an old one.
+BIN_RELEASE="cachyos-kernel-bin-${PV}$( [[ ${PR} == r0 ]] || echo -${PR} )"
+BINHOST="https://github.com/Szowisz/CachyOS-kernels/releases/download/${BIN_RELEASE}"
 
 DESCRIPTION="Pre-built CachyOS Linux kernel (BORE, LTO, BBR3 and more)"
 HOMEPAGE="
@@ -32,71 +33,77 @@ SRC_URI="
 	https://github.com/CachyOS/linux/releases/download/${MY_P}/${MY_P}.tar.gz
 "
 
-# Deckify is available only with LTO; Hardened stays on 7.2.11.
+# bmq is absent. hardened and both deckify builds are on this pkgrel.
 SRC_URI+="
 	cachyos? (
 		lto? (
-			${MIRROR_V3}/linux-cachyos-${BINPKG_VER_DEFAULT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-headers-${BINPKG_VER_DEFAULT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-${BINPKG_VER_DEFAULT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-headers-${BINPKG_VER_DEFAULT}-x86_64_v3.pkg.tar.zst
 		)
 		gcc? (
-			${MIRROR_V3}/linux-cachyos-gcc-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-gcc-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-gcc-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-gcc-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	bore? (
 		lto? (
-			${MIRROR_V3}/linux-cachyos-bore-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-bore-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bore-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bore-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 		!lto? (
-			${MIRROR_V3}/linux-cachyos-bore-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-bore-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-		)
-	)
-	bmq? (
-		lto? (
-			${MIRROR_V3}/linux-cachyos-bmq-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-bmq-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-		)
-		!lto? (
-			${MIRROR_V3}/linux-cachyos-bmq-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-bmq-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bore-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bore-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	eevdf? (
 		lto? (
-			${MIRROR_V3}/linux-cachyos-eevdf-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-eevdf-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-eevdf-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-eevdf-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 		!lto? (
-			${MIRROR_V3}/linux-cachyos-eevdf-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-eevdf-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-eevdf-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-eevdf-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	rt-bore? (
 		lto? (
-			${MIRROR_V3}/linux-cachyos-rt-bore-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-rt-bore-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-rt-bore-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-rt-bore-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 		!lto? (
-			${MIRROR_V3}/linux-cachyos-rt-bore-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-rt-bore-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-rt-bore-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-rt-bore-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	server? (
 		lto? (
-			${MIRROR_V3}/linux-cachyos-server-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-server-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-server-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-server-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 		!lto? (
-			${MIRROR_V3}/linux-cachyos-server-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-			${MIRROR_V3}/linux-cachyos-server-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-server-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-server-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	deckify? (
-		${MIRROR_V3}/linux-cachyos-deckify-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
-		${MIRROR_V3}/linux-cachyos-deckify-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		lto? (
+			${BINHOST}/linux-cachyos-deckify-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-deckify-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
+		!lto? (
+			${BINHOST}/linux-cachyos-deckify-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-deckify-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
+	)
+	hardened? (
+		lto? (
+			${BINHOST}/linux-cachyos-hardened-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-hardened-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
+		!lto? (
+			${BINHOST}/linux-cachyos-hardened-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-hardened-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
 	)
 "
 
@@ -104,13 +111,12 @@ S="${WORKDIR}"
 
 LICENSE="GPL-2"
 KEYWORDS="~amd64"
-IUSE="+cachyos bore bmq eevdf rt-bore server deckify +lto gcc debug"
+IUSE="+cachyos bore eevdf rt-bore server deckify hardened +lto gcc debug"
 REQUIRED_USE="
-	^^ ( cachyos bore bmq eevdf rt-bore server deckify )
+	^^ ( cachyos bore eevdf rt-bore server deckify hardened )
 	?? ( lto gcc )
 	cachyos? ( || ( lto gcc ) )
 	gcc? ( cachyos )
-	deckify? ( lto )
 "
 
 RDEPEND="
@@ -143,8 +149,6 @@ _cachyos_pkg_variant() {
 		use gcc && variant="gcc"
 	elif use bore; then
 		variant="bore"
-	elif use bmq; then
-		variant="bmq"
 	elif use eevdf; then
 		variant="eevdf"
 	elif use rt-bore; then
@@ -153,6 +157,8 @@ _cachyos_pkg_variant() {
 		variant="server"
 	elif use deckify; then
 		variant="deckify"
+	elif use hardened; then
+		variant="hardened"
 	fi
 
 	if [[ -n ${variant} && ${variant} != gcc ]] && use lto; then
@@ -194,8 +200,7 @@ _cachyos_source_pkg() {
 }
 
 _cachyos_binpkg_ver() {
-	# The default linux-cachyos package is mirrored at pkgrel 3, while every
-	# other variant (including linux-cachyos-gcc) remains at pkgrel 1.
+	# 7.3.8 publishes the default package and every variant at pkgrel 1.
 	local pr="${CACHYOS_BIN_PR_VARIANT}"
 	[[ -z $(_cachyos_pkg_variant) ]] && pr="${CACHYOS_BIN_PR_DEFAULT}"
 	echo "${PV}-${pr}"
@@ -427,7 +432,7 @@ pkg_postinst() {
 	kernel-install_pkg_postinst
 
 	ewarn ""
-	ewarn "${PN} is a pre-built CachyOS kernel from CachyOS mirrors."
+	ewarn "${PN} is a pre-built CachyOS kernel redistributed from our GitHub release."
 	ewarn "${PN} is *not* supported by the Gentoo Kernel Project in any way."
 	ewarn "Report ebuild and kernel problems to https://github.com/Szowisz/CachyOS-kernels."
 	ewarn "Report kernel problems to the CachyOS project, if you sure it's due to upstream."

@@ -20,6 +20,7 @@
     <flag name="deckify">CachyOS handheld (Steam Deck) kernel variant</flag>
     <flag name="lts">Long-term support kernel variant</flag>
     <flag name="hardened">Hardened kernel variant</flag>
+    <flag name="eac">Official Easy Anti-Cheat (baseline x86-64) kernel variant</flag>
 
     <!-- Compiler/Optimization -->
     <flag name="lto">Use the Clang ThinLTO build variant for better runtime performance</flag>

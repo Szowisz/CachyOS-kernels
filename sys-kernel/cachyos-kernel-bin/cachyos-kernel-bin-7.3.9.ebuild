@@ -7,7 +7,7 @@ KERNEL_IUSE_GENERIC_UKI=1
 
 inherit flag-o-matic kernel-install toolchain-funcs
 
-# 7.3.8: the default package and every variant are pkgrel 1.
+# 7.3.9: the default package and every variant are pkgrel 1.
 # The .pkg.tar.zst files are copied onto our GitHub release. SRC_URI must
 # not use the CachyOS mirror; upstream deletes old binaries.
 CACHYOS_SOURCE_PR="1"
@@ -33,7 +33,7 @@ SRC_URI="
 	https://github.com/CachyOS/linux/releases/download/${MY_P}/${MY_P}.tar.gz
 "
 
-# bmq is absent. hardened and both deckify builds are on this pkgrel.
+# EAC is a baseline x86-64 ThinLTO build without an -lto package suffix.
 SRC_URI+="
 	cachyos? (
 		lto? (
@@ -53,6 +53,16 @@ SRC_URI+="
 		!lto? (
 			${BINHOST}/linux-cachyos-bore-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 			${BINHOST}/linux-cachyos-bore-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
+	)
+	bmq? (
+		lto? (
+			${BINHOST}/linux-cachyos-bmq-lto-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bmq-lto-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+		)
+		!lto? (
+			${BINHOST}/linux-cachyos-bmq-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
+			${BINHOST}/linux-cachyos-bmq-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
 	eevdf? (
@@ -105,18 +115,23 @@ SRC_URI+="
 			${BINHOST}/linux-cachyos-hardened-headers-${BINPKG_VER_VARIANT}-x86_64_v3.pkg.tar.zst
 		)
 	)
+	eac? (
+		${BINHOST}/linux-cachyos-eac-${BINPKG_VER_VARIANT}-x86_64.pkg.tar.zst
+		${BINHOST}/linux-cachyos-eac-headers-${BINPKG_VER_VARIANT}-x86_64.pkg.tar.zst
+	)
 "
 
 S="${WORKDIR}"
 
 LICENSE="GPL-2"
 KEYWORDS="~amd64"
-IUSE="+cachyos bore eevdf rt-bore server deckify hardened +lto gcc debug"
+IUSE="+cachyos bore bmq eevdf rt-bore server deckify hardened eac +lto gcc debug"
 REQUIRED_USE="
-	^^ ( cachyos bore eevdf rt-bore server deckify hardened )
+	^^ ( cachyos bore bmq eevdf rt-bore server deckify hardened eac )
 	?? ( lto gcc )
 	cachyos? ( || ( lto gcc ) )
 	gcc? ( cachyos )
+	eac? ( lto )
 "
 
 RDEPEND="
@@ -149,6 +164,8 @@ _cachyos_pkg_variant() {
 		use gcc && variant="gcc"
 	elif use bore; then
 		variant="bore"
+	elif use bmq; then
+		variant="bmq"
 	elif use eevdf; then
 		variant="eevdf"
 	elif use rt-bore; then
@@ -159,9 +176,11 @@ _cachyos_pkg_variant() {
 		variant="deckify"
 	elif use hardened; then
 		variant="hardened"
+	elif use eac; then
+		variant="eac"
 	fi
 
-	if [[ -n ${variant} && ${variant} != gcc ]] && use lto; then
+	if [[ -n ${variant} && ${variant} != gcc && ${variant} != eac ]] && use lto; then
 		variant+="-lto"
 	fi
 
@@ -200,20 +219,24 @@ _cachyos_source_pkg() {
 }
 
 _cachyos_binpkg_ver() {
-	# 7.3.8 publishes the default package and every variant at pkgrel 1.
+	# 7.3.9 publishes the default package and every variant at pkgrel 1.
 	local pr="${CACHYOS_BIN_PR_VARIANT}"
 	[[ -z $(_cachyos_pkg_variant) ]] && pr="${CACHYOS_BIN_PR_DEFAULT}"
 	echo "${PV}-${pr}"
 }
 
+_cachyos_bin_arch() {
+	usex eac x86_64 x86_64_v3
+}
+
 # Compute distfile name for the binary kernel package
 _cachyos_bin_distfile() {
-	echo "$(_cachyos_distfile_stem)-$(_cachyos_binpkg_ver)-x86_64_v3.pkg.tar.zst"
+	echo "$(_cachyos_distfile_stem)-$(_cachyos_binpkg_ver)-$(_cachyos_bin_arch).pkg.tar.zst"
 }
 
 # Compute distfile name for the binary headers package
 _cachyos_headers_distfile() {
-	echo "$(_cachyos_distfile_stem)-headers-$(_cachyos_binpkg_ver)-x86_64_v3.pkg.tar.zst"
+	echo "$(_cachyos_distfile_stem)-headers-$(_cachyos_binpkg_ver)-$(_cachyos_bin_arch).pkg.tar.zst"
 }
 
 # Set KV_FULL and KV_LOCALVERSION based on USE flags
@@ -438,8 +461,12 @@ pkg_postinst() {
 	ewarn "Report kernel problems to the CachyOS project, if you sure it's due to upstream."
 	ewarn "Do *not* open bugs in Gentoo's bugzilla. Thank you."
 	ewarn ""
-	ewarn "This kernel is built for x86-64-v3 (requires AVX2)."
-	ewarn "If your CPU does not support x86-64-v3, use sys-kernel/cachyos-kernel instead."
+	if use eac; then
+		ewarn "USE=eac is the official Easy Anti-Cheat build (baseline x86-64, not v3)."
+	else
+		ewarn "This kernel is built for x86-64-v3 (requires AVX2)."
+		ewarn "If your CPU does not support x86-64-v3, use sys-kernel/cachyos-kernel instead."
+	fi
 	ewarn ""
 }
 

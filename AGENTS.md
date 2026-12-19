@@ -89,17 +89,15 @@ virtual/
 
 Upstream pages:
 - Version/config commits: https://github.com/CachyOS/linux-cachyos/commits/
-- Pre-patched releases and same-version pkgrel bumps: https://github.com/CachyOS/linux/releases
+- Pre-patched releases and same-version source tag bumps: https://github.com/CachyOS/linux/releases
 
 Each `linux-cachyos` commit message describes which versions were bumped, e.g.:
 - `7.0.3-1 && 6.18.26-1` → create ebuilds for 7.0.3 and 6.18.26 only
 - `6.19.12-1 && 6.18.22-1` → create ebuilds for 6.19.12 and 6.18.22 only
 
-Also check `CachyOS/linux` releases for a newer pkgrel of an already packaged version. Map the CachyOS release suffix to the Gentoo revision:
-- `cachyos-7.1.4-1` → `cachyos-sources-7.1.4` / `cachyos-kernel-7.1.4`
-- `cachyos-7.1.4-2` → `cachyos-sources-7.1.4-r1` / `cachyos-kernel-7.1.4-r1`
+Check the mainline and LTS PKGBUILDs separately. Map `pkgrel=N` to Gentoo revision `r(N-1)`. Pin `CACHYOS_TAGREL` to the published source suffix `_tagrel` for the URI, unpack directory and `MY_P`. Never derive the source suffix from `PR`. For example, `pkgrel=2` and `_tagrel=1` give `7.3.9-r1` and `6.18.68-r1` but both download `-1.tar.gz`.
 
-A same-version release pkgrel bump can appear before or without a matching new `linux-cachyos` commit, so a commit-only check is insufficient. For `cachyos-kernel-bin`, independently inspect the mirror because source release pkgrel and binary package pkgrel can differ.
+Check `CachyOS/linux` releases independently. If a newer source tag precedes the packaging change, use the next free revision and pass the verified suffix via `--tagrel`. Check the binary mirror separately: its pkgrel can differ from both values.
 
 Do NOT auto-generate ebuilds for other kernel.org versions (6.12, 6.6, etc.) just because they exist on kernel.org.
 
@@ -120,9 +118,8 @@ python3 ./sys-kernel/cachyos-sources/script/update_ebuild.py --version 7.1.4-r1
 # For LTS versions, specify --lts and --version:
 python3 ./sys-kernel/cachyos-sources/script/update_ebuild.py --lts --version 6.18.26
 
-# CachyOS pkgrel is encoded by the Gentoo revision:
-# no -r suffix maps to pkgrel 1, -r1 maps to pkgrel 2, and so on.
-# Create a new upstream-pkgrel revision instead of overriding CACHYOS_PR.
+# The updater reads pkgrel and _tagrel from the pinned PKGBUILD.
+# For a verified release-only bump, specify --tagrel explicitly.
 # The no-argument mode consults kernel.org and is NOT authoritative for this overlay.
 # Use it only for diagnostics, never as the update trigger:
 python3 ./sys-kernel/cachyos-sources/script/update_ebuild.py --dry-run
@@ -138,7 +135,7 @@ The script does:
 - `K_GENPATCHES_VER` aligns with official `gentoo-sources` when Gentoo has published the matching version (see Genpatches section below); if Gentoo has not caught up but CachyOS upstream has, follow the CachyOS upstream target and document the temporary Gentoo-reference gap
 - Every upstream patch/config used by the ebuild has a commit-pinned `SRC_URI` and unique distfile name
 - Apply-test each exposed variant; keep a concrete technical exclusion when an upstream patch does not apply to the exact source release
-- Verify that the Gentoo revision maps to the published CachyOS pkgrel (`-rN` → pkgrel `N+1`)
+- Verify the package revision and the `CACHYOS_TAGREL` source release independently.
 
 ### 2. cachyos-kernel
 
@@ -151,6 +148,7 @@ cp cachyos-kernel-<OLD_VER>.ebuild cachyos-kernel-<NEW_VER>.ebuild
 #   ZFS_COMMIT              ← ZFS_COMMIT (from sources ebuild)
 #   CACHYOS_PATCHES_COMMIT  ← same pin as sources ebuild
 #   CACHYOS_CONFIGS_COMMIT  ← same pin as sources ebuild
+#   CACHYOS_TAGREL         ← same source tag suffix as sources ebuild
 #   PDEPEND                 ← auto: >=virtual/dist-kernel-${PV}
 
 # Generate manifest
@@ -164,7 +162,7 @@ sudo ebuild sys-kernel/cachyos-kernel/cachyos-kernel-<VERSION>.ebuild clean prep
 
 ### 3. cachyos-kernel-bin
 
-**Bin kernel tracks the latest mainline kernel, the latest LTS kernel, hardened coverage, and the official Easy Anti-Cheat (`eac`) kernel when that build's version differs.** If mainline/LTS does not include hardened, keep the latest hardened bin ebuild too. `eac` is official-binary only: do not add it to `cachyos-sources` or `cachyos-kernel`. Upstream publishes it as baseline `x86_64`, not `x86_64_v3`, and it can lag mainline. Keep that bin ebuild with `IUSE="+eac"` and `REQUIRED_USE="^^ ( eac )"`. Drop any other old bin ebuild in the same commit, before `ebuild manifest`.
+**Track the latest mainline, LTS, hardened and Easy Anti-Cheat (`eac`) binary builds.** Keep separate hardened or EAC ebuilds only if their versions differ. EAC is binary-only and uses baseline `x86_64`, not `x86_64_v3`. At the same version, include `eac` in the mainline variant choice and select the baseline kernel and headers together. Otherwise use a standalone EAC ebuild with `IUSE="+eac debug"` and `REQUIRED_USE="^^ ( eac )"`. Drop any other old bin ebuild in the same commit, before `ebuild manifest`.
 
 **Redistribute the `.pkg.tar.zst` files from `https://github.com/Szowisz/CachyOS-kernels` releases.** CachyOS deletes old mirror files, which breaks `SRC_URI`. The source tarball stays on `CachyOS/linux` releases. The release tag is `cachyos-kernel-bin-${PV}` when `PR=r0`, otherwise `cachyos-kernel-bin-${PV}-${PR}`.
 
@@ -226,12 +224,12 @@ fallback so mixed systems can keep using gentoo-kernel/gentoo-kernel-bin:
 ```ebuild
 RDEPEND="
 	|| (
-		~sys-kernel/cachyos-kernel-${PV}
-		=sys-kernel/cachyos-kernel-bin-${PV}*
-		~sys-kernel/gentoo-kernel-${PV}
-		~sys-kernel/gentoo-kernel-bin-${PV}
+		~sys-kernel/cachyos-kernel-${PV%_p*}
+		=sys-kernel/cachyos-kernel-bin-${PV%_p*}*
+		~sys-kernel/gentoo-kernel-${PV%_p*}
+		~sys-kernel/gentoo-kernel-bin-${PV%_p*}
 		~sys-kernel/vanilla-kernel-${PV%_p*}
-		~sys-kernel/gentoo-kernel-modprep-${PV}
+		~sys-kernel/gentoo-kernel-modprep-${PV%_p*}
 	)
 "
 ```
@@ -246,8 +244,7 @@ Versioning rules (match upstream gentoo practice):
 - The virtual has no SRC_URI, so no Manifest entries are needed
   (`pkgdev manifest` reports up to date).
 
-Copy the newest existing ebuild for a new version and update nothing but the
-version in the filename; the body is version-independent.
+Use a template that strips `_pN` from every provider atom. The suffix belongs to the virtual, not the provider version.
 
 ### 5. app-admin/cachyos-settings (check every update pass)
 
@@ -441,6 +438,10 @@ pkgdev commit --signoff -m "sys-kernel: update CachyOS kernels to <V1>, <V2> and
 # Second commit: cleanup old versions (removed ebuilds, files dirs, manifests)
 pkgdev commit --signoff -m "sys-kernel: drop old versions, <deleted ranges>"
 ```
+
+### Publish this overlay
+
+After testing and committing, check `origin/main..main` for unrelated work. Push the update to `Szowisz/CachyOS-kernels` with `git push origin main` and verify the remote SHA. Stop on divergence; never force-push main. A gentoo-zh PR does not replace this push.
 
 ### Bin kernel commit (single atomic commit)
 

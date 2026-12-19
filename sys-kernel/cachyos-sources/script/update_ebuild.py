@@ -427,8 +427,20 @@ def extract_version_from_ebuild_name(ebuild_path):
     return match.group(1) if match else None
 
 
+def source_tagrel(pkgbuild, target_version):
+    """Read the source tag separately from the Arch package revision."""
+    revision = re.search(r"-r(\d+)$", target_version)
+    pkgrel = int(revision[1]) + 1 if revision else 1
+    if not re.search(rf"^pkgrel={pkgrel}$", pkgbuild, re.MULTILINE):
+        raise ValueError(f"{target_version} requires upstream pkgrel={pkgrel}")
+    tag = re.search(r"^_tagrel=([1-9][0-9]*)$", pkgbuild, re.MULTILINE)
+    if not tag:
+        raise ValueError("Missing or invalid _tagrel in the pinned PKGBUILD")
+    return tag[1]
+
+
 def copy_and_update_ebuild(
-    template_path, new_version, ebuild_dir, dry_run=False, force=False, lts=False
+    template_path, new_version, ebuild_dir, tagrel, dry_run=False, force=False, lts=False
 ):
     """Copy and update ebuild for new version"""
     new_ebuild_name = f"cachyos-sources-{new_version}.ebuild"
@@ -465,17 +477,17 @@ def copy_and_update_ebuild(
     # Extract template version for comparison
     template_version = extract_version_from_ebuild_name(template_path)
 
-    # CachyOS pkgrel is encoded by the Gentoo revision.
+    # Older templates used the package revision for the source archive too.
     content, count = re.subn(
-        r'^CACHYOS_PR=.*$',
-        'CACHYOS_PR="$(( ${PR#r} + 1 ))"',
+        r'^CACHYOS_(?:PR|TAGREL)=.*$',
+        f'CACHYOS_TAGREL="{tagrel}"',
         content,
-        count=1,
         flags=re.MULTILINE,
     )
     if count != 1:
-        log("Could not normalize CACHYOS_PR from the template", "ERROR")
+        log("Expected one source tag assignment in the template", "ERROR")
         return None
+    content = content.replace("${CACHYOS_PR}", "${CACHYOS_TAGREL}")
 
     # Update genpatches version (increment from template or reset for major version)
     genpatches_version = get_genpatches_version_from_template(
@@ -593,7 +605,14 @@ def main():
         action="store_true",
         help="Skip the upstream PKGBUILD option check"
     )
+    parser.add_argument(
+        "--tagrel", help="Verified source release suffix for a release-only bump"
+    )
     args = parser.parse_args()
+    if args.tagrel is not None and not re.fullmatch(r"[1-9][0-9]*", args.tagrel):
+        parser.error("--tagrel must be a positive integer")
+    if args.skip_version_check and not args.tagrel:
+        parser.error("--skip-version-check requires an explicit --tagrel")
 
     # Determine ebuild directory
     script_dir = Path(__file__).parent
@@ -661,11 +680,20 @@ def main():
         )
         if not report_feature_audit(upstream_errors, "UPSTREAM"):
             sys.exit(1)
+        if not args.tagrel:
+            package = "linux-cachyos-lts" if args.lts else "linux-cachyos"
+            if upstream_versions[package] != clean_version_helper(target_version):
+                parser.error(f"{package} does not target {target_version}")
+            try:
+                args.tagrel = source_tagrel(pkgbuilds[package], target_version)
+            except ValueError as error:
+                parser.error(str(error))
     else:
         log("Skipping upstream PKGBUILD option check (--skip-version-check)")
 
+    log(f"Source release: cachyos-{clean_version_helper(target_version)}-{args.tagrel}")
     new_ebuild_path = copy_and_update_ebuild(
-        template_ebuild, target_version, ebuild_dir, args.dry_run, args.force, args.lts
+        template_ebuild, target_version, ebuild_dir, args.tagrel, args.dry_run, args.force, args.lts
     )
 
     if not new_ebuild_path:

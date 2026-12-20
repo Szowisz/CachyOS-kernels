@@ -338,6 +338,12 @@ exit "${MAKE_EXIT:-0}"
 # Shared changed-path -> retained-version detector (same module both
 # workflows call). Version-agnostic: derived from the retained ebuilds.
 detect = expected_module.affected_versions
+revision = EBUILD.with_name(f"{EBUILD.stem}-r1.ebuild")
+changed = [str(revision.relative_to(FIXTURE_ROOT))]
+assert detect(changed, FIXTURE_ROOT) == [FIXTURE_VERSION]
+revision.touch()
+assert detect(changed, FIXTURE_ROOT) == [f"{FIXTURE_VERSION}-r1"]
+revision.unlink()
 for version in RETAINED:
     assert detect([f"sys-kernel/cachyos-sources/cachyos-sources-{version}.ebuild"]) == [version]
     assert detect([f"sys-kernel/cachyos-kernel/cachyos-kernel-{version}.ebuild"]) == [version]

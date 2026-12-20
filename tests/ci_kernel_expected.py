@@ -231,9 +231,10 @@ def affected_versions(changed_paths: list[str], repo: Path = ROOT) -> list[str]:
         match = EBUILD_RE.match(path)
         if match and "9999" not in match.group(2):
             stem = match.group(2)
-            for candidate in {stem, stem.split("-r")[0]}:
+            for candidate in (stem, stem.partition("-r")[0]):
                 if candidate in retained:
                     versions.add(candidate)
+                    break
             continue
         match = PATCH_RE.match(path)
         if match:

@@ -45,6 +45,14 @@ Adding any other exception requires explicit user approval and must be added to 
 
 **gentoo-zh sync:** Maintain `cachyos-sources` here first, then sync it to gentoo-zh. Keep packaging and kernel behavior aligned; only the overlay-specific notices and gentoo-zh’s CJKTTY support differ. Put the shipping overlay’s bug-report URL in `pkg_setup()` (`Szowisz/CachyOS-kernels` here; `gentoo-zh/overlay` there). Direct confirmed upstream kernel bugs to CachyOS.
 
+**gentoo-zh dependency check:** On every `cachyos-sources` sync, including revision-only updates, compare `dev-util/pahole-cachyos` against the gentoo-zh PR worktree based on the latest upstream branch. From this repo root, set `GENTOO_ZH` to that worktree and run:
+
+```bash
+diff -ru "dev-util/pahole-cachyos" "${GENTOO_ZH:?}/dev-util/pahole-cachyos"
+```
+
+Review revision, ebuild, patch, metadata and Manifest differences. Sync missing fixes in the same pass or link an existing PR and verify it lands before declaring sync complete. Record intentional differences in the PR. After a `pahole-cachyos` change, verify that `env -i ldd /usr/libexec/pahole-cachyos/bin/pahole` on the target installation resolves every `libdwarves*.so` under `/usr/libexec/pahole-cachyos/`. A successful `--version` can hide fallback to system libraries.
+
 **gentoo-zh CJKTTY:** Retain `cjk`/`cjk32` through gentoo-zh’s `cjktty.eclass`; follow its `.agents/rules/kernels.md` to select and verify `CJKTTY_PV`. Test both `USE=cjk` and `USE="cjk cjk32"` on the target releases and regenerate the gentoo-zh Manifest before updating the PR.
 
 Mutually exclusive alternatives stay selectable, never applied together: encode conflicts/dependencies in `REQUIRED_USE`, verify per-kernel-version applicability, and fail clearly for unsupported combinations.

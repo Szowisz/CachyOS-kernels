@@ -104,11 +104,12 @@ printf 'PACKAGES: 0\\n' > "$CI_BINPKG_OUT/pkgdir/Packages"
         resolved = out.stdout.strip().splitlines()[-1]
         args = resolved.split()
         assert args[0] == "wget", resolved
-        for flag in ("--inet4-only", "--retry-on-host-error", "-t", '"${URI}"'):
+        for flag in ("--inet4-only", "--retry-on-host-error", "--retry-on-http-error=503",
+                     "-t", '"${URI}"'):
             assert flag in args, (var, flag, resolved)
         assert args[args.index("-t") + 1] == "3", resolved
         assert ("-c" in args) == (var == "RESUMECOMMAND"), resolved
-    print("PASS: generated fetch and resume settings resolve to IPv4-only wget with bounded host-error retries via Portage config expansion")
+    print("PASS: Portage fetch and resume use IPv4 wget with bounded DNS and HTTP 503 retries")
 
     version = sorted((ROOT / "sys-kernel/cachyos-sources").glob("*.ebuild"))[-1].stem.removeprefix("cachyos-sources-")
     versions = temp / "versions"

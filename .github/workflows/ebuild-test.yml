@@ -109,6 +109,11 @@ jobs:
         dev-lang/rust rust-src
         EOF
 
+        # Gentoo masks also match our virtual. Test its links without unmasking providers.
+        mkdir -p /etc/portage/package.unmask
+        echo 'virtual/dist-kernel::CachyOS-kernels' > /etc/portage/package.unmask/ci-dist-kernel
+        trap 'rm -f /etc/portage/package.unmask/ci-dist-kernel' EXIT
+
         # Only the changed kernel/bin/virtual ebuilds (all of them when CI changed).
         [ -n "${ATOMS}" ] || echo "::notice::No changed dist-kernel ebuilds to resolve"
         for atom in ${ATOMS}; do

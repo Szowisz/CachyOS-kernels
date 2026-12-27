@@ -40,6 +40,7 @@ Allowed exceptions (the only USE flags permitted outside PKGBUILD/variants):
 - the AUFS union filesystem: `aufs` (`kernel-patches` `misc/0001-aufs-*.patch`, `AUFS_FS=m`). Same retention rule as `muqss`;
 - size optimization: `os` (`CC_OPTIMIZE_FOR_SIZE`), the alternative to PKGBUILD's `_cc_harder` (`o3`) in `?? ( o3 os debug )`;
 - Rust support (downstream-only USE): `rust` (`CONFIG_RUST` plus the `DRM_PANIC_SCREEN_QR_CODE` panic screen), on by default to match the CachyOS config; turning it off avoids the Rust kernel toolchain and requires plain `dev-util/pahole` under LTO;
+- THP defragmentation (`cachyos-sources` only): `+hugepage-defrag-madvise` restores Linux's `madvise` defrag default without changing THP eligibility. Disable it to keep the kernel's original policy;
 - existing overlay-specific flags already shipped by this overlay or gentoo-zh.
 Adding any other exception requires explicit user approval and must be added to this list in the same change.
 

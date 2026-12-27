@@ -67,8 +67,9 @@
 
     <!-- Network and memory -->
     <flag name="bbr3">Use TCP BBR3 and the FQ packet scheduler by default</flag>
-    <flag name="hugepage-always">Force transparent huge pages to always. On server-capable versions, disabling both hugepage flags uses madvise with server and always otherwise.</flag>
-    <flag name="hugepage-madvise">Force transparent huge pages to madvise. On server-capable versions, disabling both hugepage flags uses madvise with server and always otherwise.</flag>
+    <flag name="hugepage-always">Force transparent huge page eligibility to always. Without a mode override, server-capable versions use madvise with server and always otherwise.</flag>
+    <flag name="hugepage-madvise">Limit transparent huge pages to advised mappings. Without a mode override, server-capable versions use madvise with server and always otherwise.</flag>
+    <flag name="hugepage-defrag-madvise">Default THP defragmentation to madvise instead of CachyOS defer+madvise. This does not change which mappings can use huge pages.</flag>
 
     <!-- CPU-specific optimizations -->
     <flag name="mgeneric">Use the generic x86-64 CPU target</flag>

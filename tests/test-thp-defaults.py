@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise THP choices from every source/dist-kernel ebuild without building Linux."""
 
+from itertools import product
 from pathlib import Path
 import re
 import subprocess
@@ -23,12 +24,15 @@ for ebuild in ebuilds:
     defaults = {flag[1:] for flag in iuse if flag.startswith("+")}
     always = next(flag for flag in available if flag in ("hugepage-always", "hugepage_always"))
     madvise = always.replace("always", "madvise")
+    defrag = "hugepage-defrag-madvise"
+    if defrag in available:
+        assert ebuild.parent.name == "cachyos-sources" and defrag in defaults, ebuild.name
     required = re.search(r'^REQUIRED_USE="([^"]*)"', source, re.MULTILINE).group(1)
     # LLVM slot constraints come from an eclass and do not affect THP selection.
     required = required.replace("${LLVM_REQUIRED_USE}", "")
     required = re.sub(r"!?llvm_slot_\d+", "", required)
     # Execute the actual inline THP conditionals, not a duplicate selection algorithm.
-    blocks = re.findall(r"\tif use hugepage[-_][^\n]*\n.*?\tfi\n", source, re.DOTALL)
+    blocks = re.findall(r"\t(?:if use hugepage[-_][^\n]*\n.*?\tfi|use hugepage[-_][^\n]*)\n", source, re.DOTALL)
     assert blocks, f"{ebuild.name}: no inline THP configuration found"
     shell = """
 use() {
@@ -37,11 +41,15 @@ use() {
 }
 die() { printf '%s\\n' "$*" >&2; exit 1; }
 scripts/config() { printf '%s\\n' "$@"; }
+eapply() { printf '%s\\n' "${!#}" >&2; }
 """ + "\n".join(blocks)
 
+    choices = (None, "auto", "always", "madvise", "both")
     for server in ((False, True) if "server" in available else (False,)):
-        for choice in (None, "auto", "always", "madvise", "both"):
+        for choice, opt_out in product(choices, (False, True) if defrag in available else (False,)):
             enabled = defaults.copy()
+            if opt_out:
+                enabled.remove(defrag)
             if server:
                 enabled.add("server")
             if choice is not None:
@@ -59,11 +67,13 @@ scripts/config() { printf '%s\\n' "$@"; }
                 checked += 1
                 continue
             result = subprocess.run(
-                ["bash", "-e", "-c", 'USE=$1; IUSE=$2\n' + shell, "thp-test",
+                ["bash", "-e", "-c", 'USE=$1; IUSE=$2; FILESDIR=files\n' + shell, "thp-test",
                  " ".join(sorted(enabled)), " ".join(sorted(available))],
                 capture_output=True, text=True,
             )
             assert result.returncode == 0, f"{ebuild.name}: {result.stderr}"
+            patch = "files/cachyos-sources-thp-defrag-madvise.patch\n" if defrag in enabled else ""
+            assert result.stderr == patch, (ebuild.name, server, choice, opt_out, result.stderr)
             args = result.stdout.splitlines()
             assert len(args) % 2 == 0, f"Unexpected scripts/config arguments: {args}"
             expected = ("madvise" if madvise in enabled else
